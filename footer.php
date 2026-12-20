@@ -130,7 +130,7 @@ $author_name  = 'CaptainPandaMonkey';
                         rel="noopener noreferrer">
                         <?= htmlspecialchars($author_name, ENT_QUOTES, 'UTF-8') ?>
                     </a>
-                    <span class="heart" aria-hidden="true">❤️</span>
+                    <i class="heart fa-solid fa-heart" aria-hidden="true"></i>
                     All rights reserved.
                 </p>
             </div>

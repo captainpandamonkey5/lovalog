@@ -29,6 +29,7 @@
 
                 <div class="modal-body" style="padding: 24px;">
                     <form action="update.php" method="POST" id="editProductForm">
+                        <?= csrfField() ?>
                         <input type="hidden" name="id" id="edit_id">
 
                         <div class="mb-4">
@@ -52,22 +53,22 @@
                                 <select class="form-control modal-input"
                                     id="edit_product_category"
                                     name="product_category" required>
-                                    <option value="" disabled selected>Select a category…</option>
-                                    <option value="Beverages">🥤 Beverages</option>
-                                    <option value="Dairy">🥛 Dairy</option>
-                                    <option value="Snacks">🍿 Snacks</option>
-                                    <option value="Alcohol">🍺 Alcohol</option>
-                                    <option value="Vegetables">🥦 Vegetables</option>
-                                    <option value="Fruits">🍎 Fruits</option>
-                                    <option value="Baby Care">🍼 Baby Care</option>
-                                    <option value="Frozen Food">🧊 Frozen Food</option>
-                                    <option value="Condiments">🫙 Condiments</option>
-                                    <option value="Canned Goods">🥫 Canned Goods</option>
-                                    <option value="Ready to Eat">🍱 Ready to Eat</option>
-                                    <option value="Cigarettes">🚬 Cigarettes</option>
-                                    <option value="Detergents">🧴 Detergents</option>
-                                    <option value="Others">📋 Others</option>
-                                    <option value="Uncategorized">❓ Uncategorized</option>
+                                    <option value="" disabled selected>Select a category</option>
+                                    <option value="Beverages">Beverages</option>
+                                    <option value="Dairy">Dairy</option>
+                                    <option value="Snacks">Snacks</option>
+                                    <option value="Alcohol">Alcohol</option>
+                                    <option value="Vegetables">Vegetables</option>
+                                    <option value="Fruits">Fruits</option>
+                                    <option value="Baby Care">Baby Care</option>
+                                    <option value="Frozen Food">Frozen Food</option>
+                                    <option value="Condiments">Condiments</option>
+                                    <option value="Canned Goods">Canned Goods</option>
+                                    <option value="Ready to Eat">Ready to Eat</option>
+                                    <option value="Cigarettes">Cigarettes</option>
+                                    <option value="Detergents">Detergents</option>
+                                    <option value="Others">Others</option>
+                                    <option value="Uncategorized">Uncategorized</option>
                                 </select>
                             </div>
                         </div>
@@ -78,7 +79,7 @@
                                 font-size: 0.78rem; font-weight: 600;
                                 text-transform: uppercase; letter-spacing: 0.07em;
                                 color: var(--text-muted); margin-bottom: 6px;
-                            ">Price (₱)</label>
+                            ">Price (&#8369;)</label>
                                 <input type="number" class="form-control modal-input"
                                     id="edit_product_price" name="product_price"
                                     step="0.01" min="0" required>
@@ -88,7 +89,7 @@
                                 font-size: 0.78rem; font-weight: 600;
                                 text-transform: uppercase; letter-spacing: 0.07em;
                                 color: var(--text-muted); margin-bottom: 6px;
-                            ">Quantity</label>
+                            ">Stock on Hand</label>
                                 <input type="number" class="form-control modal-input"
                                     id="edit_quantity" name="quantity"
                                     min="0" required>

@@ -1,29 +1,37 @@
 <?php
-session_start();
-include 'check_auth.php';
+require_once 'bootstrap.php';
 requireAuth();
-include 'database.php';
 
-// check
-if (!isset($_GET['id']) || empty($_GET['id'])) {
-    header("Location: index.php");
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: index.php');
     exit();
 }
+requireValidCsrfToken();
 
-$id = $_GET['id'];
-
-
-// sql injection prevention
-$stmt = $conn->prepare("DELETE FROM  products WHERE id = ?");
-$stmt->bind_param("i", $id);
-
-if ($stmt->execute()) {
-    $stmt->close();
-    $conn->close();
-    header("Location: index.php");
-    exit();
+$id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+if (!$id) {
+    $_SESSION['error'] = 'The product could not be identified.';
 } else {
-    echo "Error deleting product: " . $stmt->error;
+    $conn->begin_transaction();
+    $oldStmt = $conn->prepare('SELECT product_name, product_price, quantity FROM products WHERE id = ? AND deleted_at IS NULL FOR UPDATE');
+    $oldStmt->bind_param('i', $id);
+    $oldStmt->execute();
+    $product = $oldStmt->get_result()->fetch_assoc();
+    $oldStmt->close();
+    $stmt = $conn->prepare('UPDATE products SET deleted_at = NOW() WHERE id = ? AND deleted_at IS NULL');
+    $stmt->bind_param('i', $id);
+    $deleted = $product && $stmt->execute() && $stmt->affected_rows === 1;
+    $logged = $deleted && recordProductActivity($conn, $id, $product['product_name'], 'deleted', (int)$_SESSION['user_id'], (float)$product['product_price'], null, (int)$product['quantity'], null);
+    if ($logged) {
+        $conn->commit();
+        $_SESSION['success'] = 'deleted';
+    } else {
+        $conn->rollback();
+        error_log('Product delete failed or product not found: ' . $stmt->error);
+        $_SESSION['error'] = 'Product could not be deleted. Please refresh and try again.';
+    }
     $stmt->close();
-    $conn->close();
 }
+
+header('Location: index.php');
+exit();

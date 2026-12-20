@@ -1,6 +1,5 @@
 <?php
-session_start();
-include 'database.php';
+require_once 'bootstrap.php';
 
 // Redirect if already logged in
 if (isset($_SESSION['authenticated']) && $_SESSION['authenticated'] === true) {
@@ -11,30 +10,64 @@ if (isset($_SESSION['authenticated']) && $_SESSION['authenticated'] === true) {
 $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username = trim($_POST['username'] ?? '');
-    $password = $_POST['password'] ?? '';
+    requireValidCsrfToken();
+    $username = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $ipHash = hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+    if (!$conn->query('DELETE FROM login_attempts WHERE attempted_at < DATE_SUB(NOW(), INTERVAL 1 DAY)')) {
+        error_log('Expired login attempt cleanup failed: ' . $conn->error);
+    }
 
-    if ($username === '' || $password === '') {
-        $error = 'Please fill in all fields.';
+    $limitStmt = $conn->prepare('SELECT COUNT(*) AS failures FROM login_attempts WHERE ip_hash = ? AND attempted_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)');
+    if (!$limitStmt) {
+        error_log('Login throttle query preparation failed: ' . $conn->error);
+        http_response_code(500);
+        exit('Sign in is temporarily unavailable. Please try again later.');
+    }
+    $limitStmt->bind_param('s', $ipHash);
+    $limitStmt->execute();
+    $failures = (int)$limitStmt->get_result()->fetch_assoc()['failures'];
+    $limitStmt->close();
+
+    if ($failures >= 10) {
+        $error = 'Invalid username or password. Please try again later.';
     } else {
-        $stmt = $conn->prepare("SELECT id, username, password FROM users WHERE username = ?");
+        $stmt = $conn->prepare('SELECT id, username, password, session_version FROM users WHERE username = ?');
+        if (!$stmt) {
+            error_log('Login account query preparation failed: ' . $conn->error);
+            http_response_code(500);
+            exit('Sign in is temporarily unavailable. Please try again later.');
+        }
         $stmt->bind_param('s', $username);
         $stmt->execute();
-        $result = $stmt->get_result();
-        $user   = $result->fetch_assoc();
+        $user = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        if ($user && password_verify($password, $user['password'])) {
+        if ($username !== '' && $password !== '' && $user && password_verify($password, $user['password'])) {
+            $clearStmt = $conn->prepare('DELETE FROM login_attempts WHERE ip_hash = ?');
+            if ($clearStmt) {
+                $clearStmt->bind_param('s', $ipHash);
+                $clearStmt->execute();
+                $clearStmt->close();
+            }
             session_regenerate_id(true);
             $_SESSION['authenticated'] = true;
-            $_SESSION['user_id']       = (int)$user['id'];
-            $_SESSION['username']      = $user['username'];
+            $_SESSION['user_id'] = (int)$user['id'];
+            $_SESSION['username'] = $user['username'];
+            $_SESSION['session_version'] = (int)$user['session_version'];
             header('Location: index.php');
             exit();
-        } else {
-            // Generic message — don't reveal whether username or password was wrong
-            $error = 'Invalid username or password.';
         }
+
+        $attemptStmt = $conn->prepare('INSERT INTO login_attempts (ip_hash) VALUES (?)');
+        if ($attemptStmt) {
+            $attemptStmt->bind_param('s', $ipHash);
+            if (!$attemptStmt->execute()) error_log('Login failure record insert failed: ' . $attemptStmt->error);
+            $attemptStmt->close();
+        } else {
+            error_log('Login failure record preparation failed: ' . $conn->error);
+        }
+        $error = 'Invalid username or password.';
     }
 }
 ?>
@@ -45,14 +78,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="description" content="LovaLog — Secure login">
+    <meta name="description" content="LovaLog â€” Secure login">
     <meta name="robots" content="noindex, nofollow">
     <link rel="icon" type="image/svg+xml" href="assets/lovalog-favicon.svg">
-    <title>LovaLog — Login</title>
+    <title>LovaLog â€” Login</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="stylesheet" href="styles.css">
 
     <style>
@@ -83,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             pointer-events: none;
         }
 
-        /* ── Card ───────────────────────────────────────────── */
+        /* â”€â”€ Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .login-card {
             background: #ffffff;
             border: 1px solid var(--border);
@@ -201,7 +235,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             color: var(--text-primary);
         }
 
-        /* ── Error alert ────────────────────────────────────── */
+        /* â”€â”€ Error alert â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .alert-error {
             background: rgba(239, 68, 68, 0.08);
             border: 1px solid rgba(239, 68, 68, 0.2);
@@ -233,7 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        /* ── Submit button ──────────────────────────────────── */
+        /* â”€â”€ Submit button â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .btn-submit {
             width: 100%;
             background: var(--green);
@@ -260,7 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             transform: translateY(0);
         }
 
-        /* ── Footer links ───────────────────────────────────── */
+        /* â”€â”€ Footer links â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .login-footer {
             margin-top: 28px;
             text-align: center;
@@ -284,7 +318,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             opacity: 0.4;
         }
 
-        /* ── Mobile ─────────────────────────────────────────── */
+        /* â”€â”€ Mobile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         @media (max-width: 480px) {
             .login-card {
                 padding: 28px 20px;
@@ -314,16 +348,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <?php if ($error): ?>
             <div class="alert-error">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                </svg>
+                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
                 <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
             </div>
         <?php endif; ?>
 
         <form method="POST" novalidate>
+            <?= csrfField() ?>
 
             <label class="field-label" for="username">Username</label>
             <div class="input-wrap">
@@ -332,10 +363,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     value="<?= htmlspecialchars($_POST['username'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                     required autofocus autocomplete="username">
                 <span class="toggle-btn" style="pointer-events:none">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                        <circle cx="12" cy="7" r="4" />
-                    </svg>
+                    <i class="fa-solid fa-user" aria-hidden="true"></i>
                 </span>
             </div>
 
@@ -345,10 +373,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     placeholder="Enter your password"
                     required autocomplete="current-password">
                 <button type="button" class="toggle-btn" onclick="togglePw()" aria-label="Toggle password visibility">
-                    <svg id="eyeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                        <circle cx="12" cy="12" r="3" />
-                    </svg>
+                    <i id="eyeIcon" class="fa-solid fa-eye" aria-hidden="true"></i>
                 </button>
             </div>
 
@@ -358,7 +383,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <div class="login-footer">
             <a href="index.php">Browse catalog without login</a>
-            <span class="divider-dot">•</span>
+            <span class="divider-dot">â€¢</span>
             <a href="signup.php">Create account</a>
         </div>
 
@@ -371,9 +396,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             const icon = document.getElementById('eyeIcon');
             const isHidden = input.type === 'password';
             input.type = isHidden ? 'text' : 'password';
-            icon.innerHTML = isHidden ?
-                `<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>` :
-                `<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>`;
+            icon.classList.toggle('fa-eye-slash', isHidden);
+            icon.classList.toggle('fa-eye', !isHidden);
         }
     </script>
 </body>

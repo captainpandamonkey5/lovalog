@@ -316,31 +316,10 @@ function navActive(string $page, string $current): string
                         <div class="nav-divider"></div>
                     </li>
 
-                    <!-- Admin dropdown -->
-                    <li class="nav-item dropdown">
-                        <button class="btn admin-toggle dropdown-toggle"
-                            id="adminDropdown"
-                            data-bs-toggle="dropdown"
-                            aria-expanded="false" disabled>
-                            <i class="fa-solid fa-user-tie"></i> Admin
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="adminDropdown">
-                            <li>
-                                <a class="dropdown-item" href="users.php">
-                                    <i class="fa-solid fa-users"></i> User Management
-                                </a>
-                            </li>
-                            <li>
-                                <a class="dropdown-item" href="admin.php">
-                                    <i class="fa-solid fa-user-gear"></i> Admin Panel
-                                </a>
-                            </li>
-                        </ul>
-                    </li>
-
-                    <!-- Divider -->
-                    <li aria-hidden="true">
-                        <div class="nav-divider"></div>
+                    <li class="nav-item">
+                        <a class="nav-link<?= navActive('activity.php', $currentPage) ?>" href="activity.php">
+                            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Activity
+                        </a>
                     </li>
 
                     <li class="nav-item">
@@ -351,9 +330,10 @@ function navActive(string $page, string $current): string
                     </li>
 
                     <li class="nav-item">
-                        <a class="nav-link nav-link-danger" href="logout.php">
-                            Logout
-                        </a>
+                        <form action="logout.php" method="POST" class="m-0">
+                            <?= csrfField() ?>
+                            <button type="submit" class="nav-link nav-link-danger border-0 bg-transparent">Logout</button>
+                        </form>
                     </li>
 
                 <?php else: ?>

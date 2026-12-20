@@ -1,2 +1,35 @@
 *.txt
 .env
+.env.*
+!.env.example
+.htdocs
+migrations/
+
+# Local planning and review notes
+lovalog_product_roadmap.md
+IMPROVEMENTS.md
+handoff.md
+
+# Local development and runtime artifacts
+*.log
+*.tmp
+*.bak
+*.local.php
+*.local.sql
+*.dump
+*.sql.gz
+*.pem
+*.key
+*.p12
+*.pfx
+*.sql
+!schema.sql
+!migrations/*.sql
+database-backups/
+backups/
+secrets/
+.certs-private/
+.idea/
+.vscode/
+Thumbs.db
+desktop.ini

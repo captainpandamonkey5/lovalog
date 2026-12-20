@@ -1,6 +1,5 @@
 <?php
-session_start();
-include 'database.php';
+require_once 'bootstrap.php';
 
 // Redirect if already logged in
 if (isset($_SESSION['authenticated']) && $_SESSION['authenticated'] === true) {
@@ -8,21 +7,22 @@ if (isset($_SESSION['authenticated']) && $_SESSION['authenticated'] === true) {
     exit();
 }
 
-$signup_enabled = true; // Set to false to disable public signups
+$signup_enabled = filter_var(getenv('ALLOW_PUBLIC_SIGNUP') ?: 'false', FILTER_VALIDATE_BOOLEAN);
 $error          = null;
 $success        = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
-    $username         = trim($_POST['username'] ?? '');
-    $password         = $_POST['password'] ?? '';
-    $confirm_password = $_POST['confirm_password'] ?? '';
+    requireValidCsrfToken();
+    $username         = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+    $password         = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $confirm_password = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
 
     if ($username === '' || $password === '' || $confirm_password === '') {
         $error = 'All fields are required.';
-    } elseif (strlen($username) < 3) {
-        $error = 'Username must be at least 3 characters.';
-    } elseif (strlen($password) < 6) {
-        $error = 'Password must be at least 6 characters.';
+    } elseif (!preg_match('/^.{3,100}$/us', $username)) {
+        $error = 'Username must be between 3 and 100 characters.';
+    } elseif (strlen($password) < 8) {
+        $error = 'Password must be at least 8 characters.';
     } elseif ($password !== $confirm_password) {
         $error = 'Passwords do not match.';
     } else {
@@ -43,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             if ($stmt->execute()) {
                 $success = 'Account created successfully! You can now log in.';
             } else {
+                error_log('Signup insert failed: ' . $stmt->error);
                 $error = 'Error creating account. Please try again.';
             }
             $stmt->close();
@@ -57,11 +58,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="description" content="LovaLog — Create an account">
+    <meta name="description" content="LovaLog â€” Create an account">
     <meta name="robots" content="noindex, nofollow">
     <link rel="icon" type="image/svg+xml" href="assets/lovalog-favicon.svg">
-    <title>LovaLog — Sign Up</title>
+    <title>LovaLog â€” Sign Up</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -115,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             pointer-events: none;
         }
 
-        /* ── Card ───────────────────────────────────────────── */
+        /* â”€â”€ Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .signup-card {
             background: #ffffff;
             border: 1px solid var(--border);
@@ -140,7 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             }
         }
 
-        /* ── Header ─────────────────────────────────────────── */
+        /* â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .signup-header {
             text-align: center;
             margin-bottom: 32px;
@@ -174,14 +176,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             margin: 0;
         }
 
-        /* ── Divider ────────────────────────────────────────── */
+        /* â”€â”€ Divider â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .form-divider {
             border: none;
             border-top: 1px solid var(--border);
             margin: 0 0 28px;
         }
 
-        /* ── Labels ─────────────────────────────────────────── */
+        /* â”€â”€ Labels â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .field-label {
             font-size: 0.72rem;
             font-weight: 600;
@@ -192,7 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             display: block;
         }
 
-        /* ── Inputs ─────────────────────────────────────────── */
+        /* â”€â”€ Inputs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .input-wrap {
             position: relative;
             margin-bottom: 18px;
@@ -243,7 +245,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             color: var(--text-primary);
         }
 
-        /* ── Strength bar ───────────────────────────────────── */
+        /* â”€â”€ Strength bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .strength-bar {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
@@ -265,7 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             color: var(--text-muted);
         }
 
-        /* ── Alerts ─────────────────────────────────────────── */
+        /* â”€â”€ Alerts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .alert-error,
         .alert-success {
             border-radius: var(--radius);
@@ -307,7 +309,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             }
         }
 
-        /* ── Submit ─────────────────────────────────────────── */
+        /* â”€â”€ Submit â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .btn-submit {
             width: 100%;
             background: var(--green);
@@ -340,7 +342,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             transform: none;
         }
 
-        /* ── Footer links ───────────────────────────────────── */
+        /* â”€â”€ Footer links â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .signup-footer {
             margin-top: 28px;
             text-align: center;
@@ -364,7 +366,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             opacity: 0.4;
         }
 
-        /* ── Disabled state ─────────────────────────────────── */
+        /* â”€â”€ Disabled state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .disabled-notice {
             background: rgba(234, 179, 8, 0.08);
             border: 1px solid rgba(234, 179, 8, 0.25);
@@ -376,7 +378,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
             margin-bottom: 20px;
         }
 
-        /* ── Mobile ─────────────────────────────────────────── */
+        /* â”€â”€ Mobile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         @media (max-width: 480px) {
             .signup-card {
                 padding: 28px 20px;
@@ -405,20 +407,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
 
         <?php if ($error): ?>
             <div class="alert-error">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                </svg>
+                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
                 <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
             </div>
         <?php endif; ?>
 
         <?php if ($success): ?>
             <div class="alert-success">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                </svg>
+                <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
                 <?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?>
             </div>
         <?php endif; ?>
@@ -426,6 +422,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
         <?php if ($signup_enabled): ?>
 
             <form method="POST" novalidate>
+                <?= csrfField() ?>
 
                 <label class="field-label" for="username">Username</label>
                 <div class="input-wrap">
@@ -435,10 +432,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
                         required autofocus autocomplete="username"
                         minlength="3">
                     <span class="toggle-btn" style="pointer-events:none">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                            <circle cx="12" cy="7" r="4" />
-                        </svg>
+                        <i class="fa-solid fa-user" aria-hidden="true"></i>
                     </span>
                 </div>
                 <p class="field-hint" style="margin-top:-12px; margin-bottom:18px;">At least 3 characters.</p>
@@ -450,10 +444,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
                         required autocomplete="new-password"
                         oninput="checkStrength(this.value)">
                     <button type="button" class="toggle-btn" onclick="togglePw('password', 'eye1')" aria-label="Toggle password">
-                        <svg id="eye1" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                            <circle cx="12" cy="12" r="3" />
-                        </svg>
+                        <i id="eye1" class="fa-solid fa-eye" aria-hidden="true"></i>
                     </button>
                 </div>
                 <div class="strength-bar">
@@ -468,10 +459,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
                         placeholder="Repeat your password"
                         required autocomplete="new-password">
                     <button type="button" class="toggle-btn" onclick="togglePw('confirm_password', 'eye2')" aria-label="Toggle confirm password">
-                        <svg id="eye2" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                            <circle cx="12" cy="12" r="3" />
-                        </svg>
+                        <i id="eye2" class="fa-solid fa-eye" aria-hidden="true"></i>
                     </button>
                 </div>
 
@@ -482,14 +470,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
         <?php else: ?>
 
             <div class="disabled-notice">
-                🔒 Public signups are currently disabled.<br>Please contact an administrator.
+                <i class="fa-solid fa-lock" aria-hidden="true"></i> Public signups are currently disabled.<br>Please contact an administrator.
             </div>
 
         <?php endif; ?>
 
         <div class="signup-footer">
             <a href="login.php">Already have an account? Sign in</a><br>
-            <span class="divider-dot">•</span>
+            <span class="divider-dot">â€¢</span>
             <a href="index.php">Browse without login</a>
         </div>
 
@@ -497,15 +485,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $signup_enabled) {
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        const eyeOpen = `<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>`;
-        const eyeClosed = `<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>`;
-
         function togglePw(inputId, iconId) {
             const input = document.getElementById(inputId);
             const icon = document.getElementById(iconId);
             const hidden = input.type === 'password';
             input.type = hidden ? 'text' : 'password';
-            icon.innerHTML = hidden ? eyeClosed : eyeOpen;
+            icon.classList.toggle('fa-eye-slash', hidden);
+            icon.classList.toggle('fa-eye', !hidden);
         }
 
         function checkStrength(val) {

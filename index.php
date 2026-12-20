@@ -1,7 +1,5 @@
 <?php
-session_start();
-include 'database.php';
-include 'check_auth.php';
+require_once 'bootstrap.php';
 
 // Flash Message
 $success_message = null;
@@ -9,28 +7,42 @@ if (isset($_SESSION['success'])) {
     $success_message = $_SESSION['success'];
     unset($_SESSION['success']);
 }
+$error_message = $_SESSION['error'] ?? null;
+$form_values = $_SESSION['form_values'] ?? null;
+unset($_SESSION['error'], $_SESSION['form_values']);
 
 $is_authenticated = isAuthenticated();
 
-// ── Search — use prepared statement instead of real_escape_string ─
+// â”€â”€ Search â€” use prepared statement instead of real_escape_string â”€
 $search = trim($_GET['query'] ?? '');
 
 // Category Filter
 $category_result = $conn->query(
     "SELECT DISTINCT COALESCE(NULLIF(product_category,''), 'Uncategorized') AS product_category
      FROM products
+     WHERE deleted_at IS NULL
      ORDER BY product_category ASC"
 );
+if (!$category_result) {
+    error_log('Catalog category query failed: ' . $conn->error);
+    http_response_code(500);
+    exit('Database setup is incomplete. Apply migrations/001_product_integrity.sql and migrations/002_activity_and_recovery.sql, then reload this page.');
+}
 
-// ── Product query (prepared, safe) ──────────────────────────────
+// â”€â”€ Product query (prepared, safe) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 if ($search !== '') {
     $like = "%$search%";
     $stmt = $conn->prepare(
-        "SELECT * FROM products WHERE product_name LIKE ? ORDER BY product_name ASC"
+        "SELECT * FROM products WHERE deleted_at IS NULL AND (product_name LIKE ? OR product_category LIKE ?) ORDER BY product_name ASC"
     );
-    $stmt->bind_param('s', $like);
+    $stmt->bind_param('ss', $like, $like);
 } else {
-    $stmt = $conn->prepare("SELECT * FROM products ORDER BY product_name ASC");
+    $stmt = $conn->prepare("SELECT * FROM products WHERE deleted_at IS NULL ORDER BY product_name ASC");
+}
+if (!$stmt) {
+    error_log('Catalog product query could not be prepared: ' . $conn->error);
+    http_response_code(500);
+    exit('Database setup is incomplete. Apply migrations/001_product_integrity.sql and migrations/002_activity_and_recovery.sql, then reload this page.');
 }
 $stmt->execute();
 $result       = $stmt->get_result();
@@ -44,24 +56,25 @@ $stats = $conn->query("
         MAX(product_price)  AS highest_price,
         MIN(product_price)  AS lowest_price
     FROM products
+    WHERE deleted_at IS NULL
 ")->fetch_assoc();
 
 $category_icons = [
-    'Beverages'    => '🥤',
-    'Dairy'        => '🥛',
-    'Snacks'       => '🍿',
-    'Alcohol'      => '🍺',
-    'Vegetables'   => '🥦',
-    'Fruits'       => '🍎',
-    'Baby Care'    => '🍼',
-    'Frozen Food'  => '🧊',
-    'Condiments'   => '🫙',
-    'Canned Goods' => '🥫',
-    'Ready to Eat' => '🍱',
-    'Cigarettes'   => '🚬',
-    'Detergents'   => '🧴',
-    'Others'       => '📋',
-    'Uncategorized' => '❓',
+    'Beverages'    => 'fa-mug-hot',
+    'Dairy'        => 'fa-cheese',
+    'Snacks'       => 'fa-cookie-bite',
+    'Alcohol'      => 'fa-wine-bottle',
+    'Vegetables'   => 'fa-carrot',
+    'Fruits'       => 'fa-apple-whole',
+    'Baby Care'    => 'fa-baby',
+    'Frozen Food'  => 'fa-snowflake',
+    'Condiments'   => 'fa-bottle-droplet',
+    'Canned Goods' => 'fa-box',
+    'Ready to Eat' => 'fa-bowl-food',
+    'Cigarettes'   => 'fa-smoking',
+    'Detergents'   => 'fa-pump-soap',
+    'Others'       => 'fa-ellipsis',
+    'Uncategorized' => 'fa-circle-question',
 ];
 ?>
 <!DOCTYPE html>
@@ -71,10 +84,10 @@ $category_icons = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="description" content="LovaLog — Manage your product inventory">
+    <meta name="description" content="LovaLog â€” Manage your product inventory">
     <meta name="robots" content="noindex, nofollow">
     <link rel="icon" type="image/svg+xml" href="assets/lovalog-favicon.svg">
-    <title>LovaLog — Store Price Ledger</title>
+    <title>LovaLog | Store Price Ledger</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
@@ -85,13 +98,13 @@ $category_icons = [
     <link rel="stylesheet" href="styles.css">
 
     <style>
-        /* ── Base ───────────────────────────────────────────── */
+        /* â”€â”€ Base â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
         main {
             flex: 1;
         }
 
-        /* ── Hero ───────────────────────────────────────────── */
+        /* â”€â”€ Hero â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .hero {
             padding: 52px 0 40px;
             text-align: center;
@@ -215,7 +228,7 @@ $category_icons = [
             letter-spacing: 0.05em;
         }
 
-        /* ── Search & filter bar ────────────────────────────── */
+        /* â”€â”€ Search & filter bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         .search-bar-wrap {
             background: #ffffff;
             border: 1px solid var(--border);
@@ -508,7 +521,7 @@ $category_icons = [
             transform: translateY(-1px);
         }
 
-        /* ── Mobile tweaks ──────────────────────────────────── */
+        /* â”€â”€ Mobile tweaks â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         @media (max-width: 640px) {
 
             /* Hero */
@@ -530,7 +543,7 @@ $category_icons = [
                 font-size: 0.65rem;
             }
 
-            /* Stats — 2x2 grid on mobile */
+            /* Stats â€” 2x2 grid on mobile */
             .stats-grid {
                 grid-template-columns: 1fr 1fr;
                 gap: 10px;
@@ -576,7 +589,7 @@ $category_icons = [
                 flex-shrink: 0;
             }
 
-            /* Category pills — horizontal scroll instead of wrapping */
+            /* Category pills â€” horizontal scroll instead of wrapping */
             .category-strip {
                 flex-wrap: nowrap;
                 overflow-x: auto;
@@ -630,7 +643,7 @@ $category_icons = [
                 justify-content: center;
             }
 
-            /* Toast — full width on mobile */
+            /* Toast â€” full width on mobile */
             .toast-notif {
                 left: 12px;
                 right: 12px;
@@ -639,7 +652,7 @@ $category_icons = [
             }
         }
 
-        /* Tablet — between 641px and 900px */
+        /* Tablet â€” between 641px and 900px */
         @media (min-width: 641px) and (max-width: 900px) {
             .stats-grid {
                 grid-template-columns: repeat(2, 1fr);
@@ -670,7 +683,7 @@ $category_icons = [
             }
         }
 
-        /* ── Extra small screens (below 569px) ─────────────────── */
+        /* â”€â”€ Extra small screens (below 569px) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         @media (max-width: 568px) {
 
             /* Container padding */
@@ -704,7 +717,7 @@ $category_icons = [
                 padding: 3px 10px;
             }
 
-            /* Stats — stack to 2 columns, more compact */
+            /* Stats â€” stack to 2 columns, more compact */
             .stats-grid {
                 grid-template-columns: 1fr 1fr;
                 gap: 8px;
@@ -737,7 +750,7 @@ $category_icons = [
                 font-size: 0.8rem;
             }
 
-            /* Search bar — stack vertically on very small screens */
+            /* Search bar â€” stack vertically on very small screens */
             .search-bar-wrap {
                 flex-wrap: wrap;
                 padding: 10px 12px;
@@ -826,7 +839,7 @@ $category_icons = [
                 font-size: 0.82rem;
             }
 
-            /* Actions — icon only on very small screens */
+            /* Actions â€” icon only on very small screens */
             .actions-cell {
                 flex-direction: column;
                 gap: 4px;
@@ -864,7 +877,7 @@ $category_icons = [
             }
         }
 
-        /* ── Tiny screens (below 375px — older iPhones) ─────────── */
+        /* â”€â”€ Tiny screens (below 375px â€” older iPhones) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
         @media (max-width: 374px) {
 
             .hero h1 {
@@ -915,7 +928,7 @@ $category_icons = [
 
             <div class="hero">
                 <div class="hero-eyebrow">
-                    <span>🏪</span> Product Catalog
+                    <i class="fa-solid fa-store" aria-hidden="true"></i> Product Catalog
                 </div>
                 <h1>Store <span>Price Ledger</span></h1>
                 <p>Browse and search through our complete product catalog with up-to-date prices.</p>
@@ -936,7 +949,7 @@ $category_icons = [
                         <i class="fa-solid fa-tags"></i>
                     </div>
                     <div>
-                        <h4>₱<?= number_format((float)$stats['avg_price'], 2) ?></h4>
+                        <h4>&#8369;<?= number_format((float)$stats['avg_price'], 2) ?></h4>
                         <p>Avg Price</p>
                     </div>
                 </div>
@@ -945,7 +958,7 @@ $category_icons = [
                         <i class="fa-solid fa-arrow-trend-up"></i>
                     </div>
                     <div>
-                        <h4>₱<?= number_format((float)$stats['highest_price'], 2) ?></h4>
+                        <h4>&#8369;<?= number_format((float)$stats['highest_price'], 2) ?></h4>
                         <p>Highest</p>
                     </div>
                 </div>
@@ -954,20 +967,23 @@ $category_icons = [
                         <i class="fa-solid fa-arrow-trend-down"></i>
                     </div>
                     <div>
-                        <h4>₱<?= number_format((float)$stats['lowest_price'], 2) ?></h4>
+                        <h4>&#8369;<?= number_format((float)$stats['lowest_price'], 2) ?></h4>
                         <p>Lowest</p>
                     </div>
                 </div>
             </div>
 
             <div class="search-bar-wrap">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#aab0b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="11" cy="11" r="8" />
-                    <path d="m21 21-4.35-4.35" />
-                </svg>
-                <input type="text" id="liveSearch" placeholder="Search products by name…"
+                <i class="fa-solid fa-magnifying-glass search-icon" aria-hidden="true"></i>
+                <input type="text" id="liveSearch" placeholder="Search products by nameâ€¦"
                     value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>"
                     autocomplete="off" spellcheck="false">
+                <select id="sortProducts" aria-label="Sort products" class="form-select" style="max-width:190px">
+                    <option value="name-asc">Name A-Z</option>
+                    <option value="name-desc">Name Z-A</option>
+                    <option value="price-asc">Price low to high</option>
+                    <option value="price-desc">Price high to low</option>
+                </select>
                 <?php if ($is_authenticated): ?>
                     <!-- <a href="create.php" class="btn-add">+ Add Product</a> -->
                     <button type="button" class="btn-add" data-bs-toggle="modal" data-bs-target="#addProductModal">
@@ -979,22 +995,22 @@ $category_icons = [
                 Showing <b id="visibleCount"><?= $result_count ?></b> of <b><?= (int)$stats['total_products'] ?></b> products
             </p>
 
-            <!-- ── Category pills ───────────────────────────────────── -->
+            <!-- â”€â”€ Category pills â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
             <div class="category-strip">
-                <button class="category-btn active" data-category="all">🏪 All</button>
+                <button class="category-btn active" data-category="all"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> All</button>
                 <?php while ($cat = $category_result->fetch_assoc()):
                     $label = $cat['product_category'];
-                    $icon  = $category_icons[$label] ?? '📦';
+                    $icon  = $category_icons[$label] ?? 'fa-box';
                 ?>
                     <button class="category-btn" data-category="<?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?>">
-                        <?= $icon ?> <?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?>
+                        <i class="fa-solid <?= htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i> <?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?>
                     </button>
                 <?php endwhile; ?>
             </div>
 
         </div>
 
-        <!-- ── Table (full-width) ────────────────────────────────────── -->
+        <!-- â”€â”€ Table (full-width) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
         <div class="container-fluid px-3 px-md-5">
             <div class="table-wrap">
                 <div class="table-responsive">
@@ -1006,7 +1022,7 @@ $category_icons = [
                                 <th>Category</th>
                                 <th style="width:140px">Price</th>
                                 <?php if ($is_authenticated): ?>
-                                    <th style="width:90px">Qty</th>
+                                    <th style="width:140px">Stock on Hand</th>
                                     <th style="width:180px" class="text-center">Actions</th>
                                 <?php endif; ?>
                             </tr>
@@ -1015,22 +1031,22 @@ $category_icons = [
                             <?php if ($result->num_rows > 0): ?>
                                 <?php while ($row = $result->fetch_assoc()):
                                     $cat_label = !empty($row['product_category']) ? $row['product_category'] : 'Uncategorized';
-                                    $cat_icon  = $category_icons[$cat_label] ?? '📦';
+                                    $cat_icon  = $category_icons[$cat_label] ?? 'fa-box';
                                 ?>
                                     <tr data-category="<?= htmlspecialchars($cat_label, ENT_QUOTES, 'UTF-8') ?>">
                                         <td style="color:var(--text-muted);font-size:0.8rem"><?= (int)$row['id'] ?></td>
                                         <td class="product-name"><?= htmlspecialchars($row['product_name'], ENT_QUOTES, 'UTF-8') ?></td>
                                         <td class="product-category">
                                             <span class="cat-badge">
-                                                <?= $cat_icon ?> <?= htmlspecialchars($cat_label, ENT_QUOTES, 'UTF-8') ?>
+                                                <i class="fa-solid <?= htmlspecialchars($cat_icon, ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i> <?= htmlspecialchars($cat_label, ENT_QUOTES, 'UTF-8') ?>
                                             </span>
                                         </td>
-                                        <td class="price">₱<?= number_format((float)$row['product_price'], 2) ?></td>
+                                        <td class="price">&#8369;<?= number_format((float)$row['product_price'], 2) ?></td>
                                         <?php if ($is_authenticated): ?>
                                             <td><span class="qty-badge"><?= (int)$row['quantity'] ?></span></td>
                                             <td>
                                                 <div class="actions-cell">
-                                                    <!-- <a href="update.php?id=<?= (int)$row['id'] ?>" class="btn-edit">✏️ Edit</a> -->
+                                                    <!-- <a href="update.php?id=<?= (int)$row['id'] ?>" class="btn-edit">âœï¸ Edit</a> -->
                                                     <button type="button" class="btn-edit"
                                                         data-bs-toggle="modal"
                                                         data-bs-target="#editProductModal"
@@ -1041,11 +1057,14 @@ $category_icons = [
                                                         data-quantity="<?= (int)$row['quantity'] ?>">
                                                         <i class="fa-regular fa-pen-to-square"></i> Edit
                                                     </button>
-                                                    <a href="delete.php?id=<?= (int)$row['id'] ?>"
-                                                        class="btn-delete"
-                                                        onclick="return confirm('Delete «<?= htmlspecialchars(addslashes($row['product_name']), ENT_QUOTES, 'UTF-8') ?>»?')">
+                                                    <form action="delete.php" method="POST" class="d-inline"
+                                                        onsubmit="return confirm('Delete this product?')">
+                                                        <?= csrfField() ?>
+                                                        <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
+                                                        <button type="submit" class="btn-delete">
                                                         <i class="fa-regular fa-trash-can"></i> Delete
-                                                    </a>
+                                                        </button>
+                                                    </form>
                                                 </div>
                                             </td>
                                         <?php endif; ?>
@@ -1055,10 +1074,10 @@ $category_icons = [
                                 <tr>
                                     <td colspan="<?= $is_authenticated ? 6 : 4 ?>">
                                         <div class="empty-state">
-                                            <span class="empty-icon">📦</span>
+                                        <span class="empty-icon"><i class="fa-solid fa-box-open" aria-hidden="true"></i></span>
                                             <p><?= $search ? "No products match \"" . htmlspecialchars($search, ENT_QUOTES, 'UTF-8') . "\"" : 'No products yet.' ?></p>
                                             <?php if ($is_authenticated): ?>
-                                                <a href="create.php" class="btn-add">+ Add First Product</a>
+                                                <button type="button" class="btn-add" data-bs-toggle="modal" data-bs-target="#addProductModal">+ Add First Product</button>
                                             <?php endif; ?>
                                         </div>
                                     </td>
@@ -1075,16 +1094,16 @@ $category_icons = [
     <?php include 'add_product_modal.php'; ?>
     <?php include 'footer.php'; ?>
 
-    <?php if ($success_message): ?>
+    <?php if ($success_message || $error_message): ?>
         <?php
         $toast_messages = [
-            'added'   => '✅ Product added successfully!',
-            'updated' => '✅ Product updated successfully!',
-            'deleted' => '✅ Product deleted successfully!',
+            'added'   => 'Product added successfully!',
+            'updated' => 'Product updated successfully!',
+            'deleted' => 'Product deleted successfully!',
         ];
-        $toast_text = $toast_messages[$success_message] ?? '✅ Done!';
+        $toast_text = $error_message ?: ($toast_messages[$success_message] ?? 'Done!');
         ?>
-        <div id="toast-notif" class="toast-notif"><?= htmlspecialchars($toast_text, ENT_QUOTES, 'UTF-8') ?></div>
+        <div id="toast-notif" class="toast-notif"><i class="fa-solid <?= $error_message ? 'fa-circle-exclamation' : 'fa-circle-check' ?>" aria-hidden="true"></i> <?= htmlspecialchars($toast_text, ENT_QUOTES, 'UTF-8') ?></div>
         <script>
             (function() {
                 const t = document.getElementById('toast-notif');
@@ -1105,6 +1124,7 @@ $category_icons = [
         (function() {
             const searchInput = document.getElementById('liveSearch');
             const rows = document.querySelectorAll('#productTable tr');
+            const sortSelect = document.getElementById('sortProducts');
             const categoryBtns = document.querySelectorAll('.category-btn');
             const countEl = document.getElementById('visibleCount');
             let activeCategory = 'all';
@@ -1119,8 +1139,9 @@ $category_icons = [
 
                     const name = nameEl.textContent.toLowerCase();
                     const category = (row.dataset.category || '').trim();
+                    const categoryText = row.querySelector('.product-category')?.textContent.toLowerCase() || '';
 
-                    const matchSearch = query === '' || name.includes(query);
+                    const matchSearch = query === '' || name.includes(query) || categoryText.includes(query);
                     const matchCategory = activeCategory === 'all' || category === activeCategory;
                     const show = matchSearch && matchCategory;
 
@@ -1129,9 +1150,23 @@ $category_icons = [
                 });
 
                 if (countEl) countEl.textContent = visible;
+                const productRows = [...rows].filter(row => row.querySelector('.product-name'));
+                const [key, direction] = sortSelect.value.split('-');
+                productRows.sort((a, b) => {
+                    const aValue = key === 'price'
+                        ? Number(a.querySelector('.price').textContent.replace(/[^0-9.]/g, ''))
+                        : a.querySelector('.product-name').textContent.toLocaleLowerCase();
+                    const bValue = key === 'price'
+                        ? Number(b.querySelector('.price').textContent.replace(/[^0-9.]/g, ''))
+                        : b.querySelector('.product-name').textContent.toLocaleLowerCase();
+                    return (aValue < bValue ? -1 : aValue > bValue ? 1 : 0) * (direction === 'desc' ? -1 : 1);
+                });
+                const tbody = document.getElementById('productTable');
+                productRows.forEach(row => tbody.appendChild(row));
             }
 
             searchInput.addEventListener('input', filterRows);
+            sortSelect.addEventListener('change', filterRows);
 
             categoryBtns.forEach(btn => {
                 btn.addEventListener('click', function() {
@@ -1148,6 +1183,7 @@ $category_icons = [
         // Pre-fill edit modal with row data when opened
         document.getElementById('editProductModal').addEventListener('show.bs.modal', function(e) {
             const btn = e.relatedTarget;
+            if (!btn) return;
             document.getElementById('edit_id').value = btn.dataset.id;
             document.getElementById('edit_product_name').value = btn.dataset.name;
             document.getElementById('edit_product_price').value = btn.dataset.price;
@@ -1157,6 +1193,21 @@ $category_icons = [
             select.value = btn.dataset.category;
         });
     </script>
+    <?php if ($form_values): ?>
+        <script>
+            window.addEventListener('DOMContentLoaded', () => {
+                const values = <?= json_encode($form_values, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                const editMode = values.mode === 'edit';
+                const prefix = editMode ? 'edit_' : 'modal_';
+                document.getElementById(prefix + 'product_name').value = values.product_name || '';
+                document.getElementById(prefix + 'product_category').value = values.product_category || '';
+                document.getElementById(prefix + 'product_price').value = values.product_price || '';
+                document.getElementById(prefix + 'quantity').value = values.quantity || '';
+                if (editMode) document.getElementById('edit_id').value = values.id || '';
+                bootstrap.Modal.getOrCreateInstance(document.getElementById(editMode ? 'editProductModal' : 'addProductModal')).show();
+            });
+        </script>
+    <?php endif; ?>
 </body>
 
 </html>
